@@ -6987,7 +6987,102 @@ function ExpensesModal({ visible, onClose }: { visible: boolean; onClose: () => 
   );
 }
 
-export default function DashboardScreen() {
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { sandbox, accounts, selected, switchAccount, addAccount, limits, spent, demoGetExpenseCats, type SpendingLimit } from '@/lib/demoStore';
+import { templateNames, type TemplateName } from '@/lib/workspaces';
+import { estDateIsoForOffset } from '@/lib/estRange';
+
+function WorkspaceTools({header=false, change}:{header?:boolean;change:(id:string)=>void}) {
+  const {SURFACE,TEXT,PRIMARY,PRIMARY_TXT,ON_PRIMARY,BORDER,MUTED,RED,GREEN}=useTheme();
+  const {hidden}=useHiddenMode();
+  const [open,setOpen]=useState(false);
+  const [name,setName]=useState('');
+  const [kind,setKind]=useState<TemplateName>('Personal');
+  const [draft,setDraft]=useState<SpendingLimit>({category:'*',start:estDateIsoForOffset(),end:estDateIsoForOffset(6),cents:0});
+  const [amount,setAmount]=useState('');
+  const [edit,setEdit]=useState(-1);
+  const all=selected==='all';
+  const current=accounts.find(a=>a.id===selected);
+  const rows=limits.get(selected)||[];
+  const label=(key:string)=>key==='*'?'All expenses':key.startsWith('custom:')?key.slice(7):key[0]+key.slice(1).toLowerCase();
+  const field={color:TEXT,borderWidth:1,borderColor:BORDER,borderRadius:12,padding:12,fontSize:16};
+  const button=(title:string,action:()=>void,active=false)=>
+    <PressScale key={title} onPress={()=>{hTap();action()}} style={{backgroundColor:active?PRIMARY:SURFACE,borderColor:active?PRIMARY:BORDER,borderWidth:1,padding:12,borderRadius:14}}>
+      <Text style={{color:active?ON_PRIMARY:PRIMARY_TXT,fontWeight:'700',textAlign:'center'}}>{title}</Text>
+    </PressScale>;
+  function choose(id:string){setOpen(false);change(id)}
+  function begin(i:number){
+    setEdit(i);setAmount(i<0?'':(rows[i].cents/100).toFixed(2));
+    setDraft(rows[i]||{category:'*',start:estDateIsoForOffset(),end:estDateIsoForOffset(6),cents:0});setOpen(true);
+  }
+  function save(){
+    const cents=Math.round(Number(amount)*100);
+    if(!/^\d+(\.\d{1,2})?$/.test(amount)||!Number.isSafeInteger(cents)||cents<=0)return Alert.alert('Enter a positive spending limit');
+    if(draft.start>draft.end)return Alert.alert('End date must be on or after start date');
+    const next=rows.slice();next[edit<0?next.length:edit]={...draft,cents};limits.set(selected,next);setOpen(false);
+  }
+  const money=(c:number)=>hidden?'••••':'$'+(c/100).toFixed(2);
+  return <>
+    {header?<Pressable accessibilityRole="button" onPress={()=>{hTap();setOpen(true)}} style={{flex:1,minHeight:44,justifyContent:'center'}}>
+      <Text style={{color:PRIMARY_TXT,fontWeight:'800',fontSize:10}}>NINJA · TEST</Text>
+      <Text numberOfLines={1} style={{color:TEXT,fontWeight:'900',fontSize:16}}>{current?.name??'All Accounts'} ▾</Text>
+    </Pressable>:<View style={{gap:10}}>
+      <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}>
+        <Text style={{color:MUTED,fontSize:11,fontWeight:'700',letterSpacing:1.5}}>BUDGETS</Text>
+        {button('+ Budget',()=>begin(-1))}
+      </View>
+      {rows.map((b,i)=>{
+        const used=spent(b),left=b.cents-used,tone=left<0?RED:left<=b.cents*.2?PRIMARY_TXT:GREEN;
+        return <PressScale key={String(i)} onPress={()=>begin(i)} style={{backgroundColor:SURFACE,borderRadius:20,borderWidth:1,borderColor:BORDER,padding:16,gap:8}}>
+          <Text style={{color:TEXT,fontWeight:'800'}}>{label(b.category)} · {money(b.cents)}</Text>
+          <Text style={{color:MUTED,fontSize:12}}>{b.start} – {b.end}</Text>
+          {!hidden&&<GoalProgressBar goalPct={Math.min(100,100*used/b.cents)} isLoss={false} color={tone} fallbackTrack={BORDER}/>}
+          <Text style={{color:tone,fontWeight:'700'}}>{money(used)} spent · {money(Math.abs(left))} {left<0?'over':'left'}</Text>
+        </PressScale>
+      })}
+    </View>}
+    <Modal visible={open} presentationStyle="pageSheet" animationType="slide" onRequestClose={()=>setOpen(false)}>
+      <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={{flex:1,backgroundColor:SURFACE}}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:20,gap:14,paddingBottom:80}}>
+        <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}>
+          <Text style={{color:TEXT,fontSize:22,fontWeight:'900'}}>{header?'Accounts':edit<0?'New budget':'Edit budget'}</Text>
+          {button('Close',()=>setOpen(false))}
+        </View>
+        {header?<><Text style={{color:MUTED}}>Test data resets when the app restarts.</Text>
+          {button('All Accounts',()=>choose('all'),all)}
+          {accounts.map(a=>button(a.name,()=>choose(a.id),selected===a.id))}
+          <Text style={{color:TEXT,fontSize:17,fontWeight:'800'}}>Add account</Text>
+          <TextInput style={field} value={name} onChangeText={setName} maxLength={30} placeholder="Account name" placeholderTextColor={MUTED}/>
+          <View style={{flexDirection:'row',gap:8,flexWrap:'wrap'}}>{templateNames.map(k=>button(k,()=>setKind(k),kind===k))}</View>
+          {button('Create account',()=>{try{choose(addAccount(name,kind))}catch{Alert.alert('Enter a unique account name')}},true)}
+        </>:<>
+          <Text style={{color:MUTED}}>{current?.name??'All Accounts'} · Spending limit ($)</Text>
+          <TextInput accessibilityLabel="Spending limit" style={field} keyboardType="decimal-pad" value={amount} onChangeText={v=>setAmount(v.replace(',','.'))} placeholder="0.00" placeholderTextColor={MUTED}/>
+          {(['start','end'] as const).map(k=><View key={k} style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}>
+            <Text style={{color:TEXT}}>{k==='start'?'Starts':'Ends'}</Text>
+            <DateTimePicker mode="date" value={new Date(draft[k]+'T12:00:00')} onChange={(_,d)=>{if(d)setDraft({...draft,[k]:[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')})}}/>
+          </View>)}
+          <View style={{flexDirection:'row',gap:8,flexWrap:'wrap'}}>{['*',...Object.keys(EXPENSE_EMOJIS),...demoGetExpenseCats().map(c=>'custom:'+c.name)].map(k=>button(label(k),()=>setDraft({...draft,category:k}),draft.category===k))}</View>
+          {button('Save budget',save,true)}
+          {edit>=0&&button('Remove budget',()=>Alert.alert('Remove budget?','Expenses will stay in your account.',[{text:'Cancel'},{text:'Remove',style:'destructive',onPress:()=>{limits.set(selected,rows.filter((_,i)=>i!==edit));setOpen(false)}}]))}
+        </>}
+      </ScrollView></KeyboardAvoidingView>
+    </Modal>
+  </>;
+}
+
+export default function DashboardScreen(){
+  const [revision,setRevision]=useState(0);
+  const client=useMemo(()=>new QueryClient({defaultOptions:{queries:{networkMode:'always',retry:false},mutations:{networkMode:'always'}}}),[revision]);
+  if(!sandbox)return <DashboardContent change={()=>{}}/>;
+  return <QueryClientProvider client={client}><DashboardContent key={revision} change={id=>{
+    if(client.isMutating())return Alert.alert('Wait for the current change to save');
+    switchAccount(id);setRevision(v=>v+1);
+  }}/></QueryClientProvider>;
+}
+function DashboardContent({change}:{change:(id:string)=>void}){
+  const metrics=accounts.find(a=>a.id===selected)?.metrics;
+
   const {
     BG, SURFACE, CARD_BG, CARD, BORDER, PRIMARY, PRIMARY_TXT, ACCENT, PRI_LITE, PRI_DARK,
     TEXT, TEXT_MID, MUTED, LABEL, DIM, GREEN, GREEN_LT, RED, RED_LT, DIVIDER, ON_PRIMARY,
@@ -7681,7 +7776,7 @@ export default function DashboardScreen() {
     });
 
   // ── Hero metric toggle (tap small number to swap with big number) ──
-  const [heroMetric, setHeroMetric] = useState<'profit' | 'revenue'>('profit');
+  const [heroMetric, setHeroMetric] = useState<'profit' | 'revenue'>(sandbox&&metrics&&!metrics.includes('profit')?'revenue':'profit');
   // Tap-to-conceal for the $/Mile + Miles stat cards (device-level display
   // preference, like theme — persists across restarts, applies to any account).
   const [statsConcealed, setStatsConcealed] = useState(false);
@@ -7773,7 +7868,7 @@ export default function DashboardScreen() {
                 style={{ width: 36, height: 36, resizeMode: 'contain' }}
               />
             </Animated.View>
-            <Text
+{sandbox?<WorkspaceTools header change={change}/>:<Text
               numberOfLines={1}
               adjustsFontSizeToFit
               minimumFontScale={0.7}
@@ -7781,7 +7876,7 @@ export default function DashboardScreen() {
             >
               EARNINGS{' '}
               <Text style={{ color: PRIMARY_TXT }}>NINJA</Text>
-            </Text>
+</Text>}
           </View>
           {/* Right icon group: fixed-size, never shrinks, always visible. */}
           <View style={{ flexDirection: 'row', gap: 8, flexShrink: 0 }}>
@@ -8148,7 +8243,7 @@ export default function DashboardScreen() {
                     { label: 'EXPENSES',  numeric: Math.abs(expenses), format: (n: number) => `$${Math.round(n)}`, hideable: true, expanded: expensesExpanded, onPress: () => { hTap(); setExpensesExpanded(v => !v); } },
                     { label: 'ORDERS',    numeric: orderCount,         format: (n: number) => `${Math.round(n)}`,  hideable: false },
                     { label: 'AVG ORDER', numeric: avgOrder,           format: (n: number) => `$${Math.round(n)}`, hideable: true },
-                  ].map((stat, i) => {
+                  ].filter(stat=>!sandbox||!metrics||metrics.includes('orders')||stat.label==='EXPENSES').map((stat, i) => {
                     const cell = (
                       <>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
@@ -8266,7 +8361,7 @@ export default function DashboardScreen() {
               {/* ── Secondary Stat Cards: $/Mile, Miles (centered row) ────────
                   Tap either card to conceal/reveal both values (•••).
                   Long-press to hide the whole row (restore in Settings → Privacy). */}
-              {!statCardsHidden && (
+{!statCardsHidden && (!sandbox||!metrics||metrics.includes('miles')) && (
               <View style={{ flexDirection: 'row', gap: 10, justifyContent: 'center' }}>
                 <Pressable
                   onPress={toggleStatsConcealed}
@@ -8351,7 +8446,8 @@ export default function DashboardScreen() {
               />
 
               {/* ── Goals Section (hidden in custom-range mode — goals are tied to fixed timeframes) ──── */}
-              {period !== 'custom' && (
+{sandbox&&<WorkspaceTools change={change}/>}
+{period !== 'custom' && (!sandbox||metrics?.includes('goals')) && (
               <View ref={registerWalkthroughTarget('goals')} collapsable={false}>
                 <Text style={{ color: LABEL, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 1.5, marginBottom: 10 }}>
                   GOALS
@@ -8790,7 +8886,7 @@ export default function DashboardScreen() {
       >
         <Pressable
           key={`addentry-${themeName}`}
-          onPress={() => { hTapMed(); setShowAdd(true); }}
+onPress={() => { if(sandbox&&selected==='all')return Alert.alert('Choose an account', 'Tap the account name at the top before adding an entry.'); hTapMed(); setShowAdd(true); }}
           android_ripple={{ color: 'rgba(0,0,0,0.15)' }}
           style={({ pressed }) => ({
             flexDirection: 'row',
