@@ -234,7 +234,11 @@ describe('demo store behavior', () => {
 
   it('rollup aggregation produces coherent KPIs with goal progress', () => {
     enterDemoSession();
+    // On day one before the first scheduled demo shift the month may be empty.
+    const baseline = demoRollup('THIS_MONTH');
+    demoCreateEntry({ type: 'ORDER', app: 'UBEREATS', amount: 12.75 });
     const r = demoRollup('THIS_MONTH');
+    expect(r.revenue).toBeCloseTo(baseline.revenue + 12.75, 2);
     expect(r.profit).toBeCloseTo(r.revenue - r.expenses, 1);
     expect(r.revenue).toBeGreaterThan(0);
     expect(r.goal?.target_profit).toBeGreaterThan(0);
