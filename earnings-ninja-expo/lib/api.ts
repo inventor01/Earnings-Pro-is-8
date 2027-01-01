@@ -1406,6 +1406,11 @@ export const api: typeof realApi = new Proxy(realApi, {
   get(target, prop, receiver) {
     if (isDemoActive()) {
       const impl = (demoApi as Record<PropertyKey, unknown>)[prop as string];
+      if (process.env.EXPO_PUBLIC_WORKSPACE_SANDBOX === '1' &&
+          (require('./demoStore') as typeof import('./demoStore')).selected === 'all' &&
+          !String(prop).startsWith('get')) {
+        return async () => { throw Error('Choose an individual account before making changes.'); };
+      }
       if (typeof impl === 'function') return impl;
     }
     return Reflect.get(target, prop, receiver);
