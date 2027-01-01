@@ -48,6 +48,46 @@ interface DemoState {
   nextMetaId: number;
 }
 
+import { createWorkspace, type TemplateName } from './workspaces';
+export const sandbox = process.env.EXPO_PUBLIC_WORKSPACE_SANDBOX === '1';
+export const accounts = [createWorkspace('gig','Gig Work','Gig Work')];
+const stores = new Map<string,DemoState>();
+export let selected = 'gig';
+export function addAccount(name:string, template:TemplateName) {
+  if (!name.trim() || accounts.some(a=>a.name.toLowerCase()===name.trim().toLowerCase()) || name.trim().toLowerCase()==='all accounts') throw Error('Choose a unique account name');
+  const id = 'space-'+accounts.length;
+  const space = createWorkspace(id,name,template);
+  const empty = buildSeed();
+  empty.entries=[]; empty.goals.clear(); empty.platforms=[];
+  empty.nextId=accounts.length*1000000;
+  stores.set(id,empty); accounts.push(space);
+  return id;
+}
+export function switchAccount(id:string) {
+  if (!sandbox) throw Error('Beta only');
+  if (selected!=='all') stores.set(selected,s());
+  if(id==='all'){
+    state=buildSeed();
+    state.goals.clear();
+    state.entries=Array.from(stores.values()).flatMap(v=>v.entries.map(e=>({...e}))).sort(sortDesc);
+  } else {
+    const next=stores.get(id);
+    if(!next) throw Error('Unknown account');
+    state=next;
+  }
+  selected=id;
+}
+export type SpendingLimit={category:string,start:string,end:string,cents:number};
+export const limits=new Map<string,SpendingLimit[]>();
+export function spent(b:SpendingLimit) {
+  const bounds=rangeForDates(b.start,b.end);
+  if(!bounds) throw Error('Invalid date range');
+  return s().entries.reduce((sum,e)=>{
+    if(e.type!=='EXPENSE'||!inRange(e,bounds.fromMs,bounds.toMs)) return sum;
+    const key=e.custom_category?'custom:'+e.custom_category:e.category||'OTHER';
+    return sum+((b.category==='*'||key===b.category)?Math.round(Math.abs(e.amount)*100):0);
+  },0);
+}
 let state: DemoState | null = null;
 
 function s(): DemoState {
@@ -57,6 +97,10 @@ function s(): DemoState {
 
 export function resetDemoStore(): void {
   state = buildSeed();
+  if(sandbox){
+    selected='gig'; stores.clear(); limits.clear(); accounts.splice(1);
+    stores.set('gig',state); addAccount('Personal','Personal');
+  }
 }
 
 export function destroyDemoStore(): void {
