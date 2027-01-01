@@ -68,6 +68,21 @@
         "EXPO_PUBLIC_REVENUECAT_IOS_API_KEY": "appl_UIpaSRzFjpWmXpMrnzxauDDnbQH",
         "EXPO_PUBLIC_REVENUECAT_ANDROID_API_KEY": "goog_hsdwBCfpbMMbkaQrulzVYROiZiB"
       }
+    },
+    "workspace-testflight": {
+      "distribution": "store",
+      "channel": "workspace-testflight",
+      "credentialsSource": "remote",
+      "autoIncrement": true,
+      "ios": {
+        "simulator": false,
+        "resourceClass": "m-medium"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_BASE": "https://offline.invalid",
+        "EXPO_PUBLIC_WORKSPACE_SANDBOX": "1"
+      },
+      "environment": "preview"
     }
   },
   "submit": {
@@ -95,6 +110,12 @@
       "ios": {
         "ascAppId": "6784464357",
         "appleTeamId": "77827G7735"
+      }
+    },
+    "workspace-testflight": {
+      "ios": {
+        "appleTeamId": "77827G7735",
+        "ascAppId": "6784464357"
       }
     }
   }
