@@ -472,7 +472,7 @@ function RootNav() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="index" />
       </Stack>
-      {isDemo && <DemoModeChrome />}
+      {isDemo && process.env.EXPO_PUBLIC_WORKSPACE_SANDBOX !== "1" && <DemoModeChrome />}
     </>
   );
 }
@@ -493,6 +493,7 @@ export default function RootLayout() {
   const [showIntro, setShowIntro] = useState(false);
   useEffect(() => {
     (async () => {
+      if (process.env.EXPO_PUBLIC_WORKSPACE_SANDBOX === '1') { setHydrated(true); return; }
       // Startup safety net: none of these steps is allowed to take the app
       // down. Each is best-effort — a failed hydrate just means an empty
       // cache, a failed intro check just skips the intro — and setHydrated
