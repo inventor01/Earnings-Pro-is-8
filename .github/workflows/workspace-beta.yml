@@ -19,7 +19,8 @@ jobs:
         with:
           node-version: '20'
       - run: npm ci
-      - run: npx jest --ci --runInBand
+      - name: Run all tests including monthly rollup delta
+        run: npx jest --ci --runInBand
       - name: Validate offline beta bundle
         env:
           EXPO_PUBLIC_WORKSPACE_SANDBOX: '1'
