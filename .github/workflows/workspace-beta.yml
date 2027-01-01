@@ -1,0 +1,34 @@
+name: Workspace beta iOS
+on:
+  push:
+    branches: ['test/workspaces-and-budgets']
+    paths: ['.github/workflows/workspace-beta.yml']
+permissions:
+  contents: read
+jobs:
+  beta:
+    if: github.ref == 'refs/heads/test/workspaces-and-budgets' && github.event.head_commit.message == 'Verify and build isolated workspace iOS beta'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: earnings-ninja-expo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci
+      - run: npx jest --ci --runInBand
+      - name: Validate offline beta bundle
+        env:
+          EXPO_PUBLIC_WORKSPACE_SANDBOX: '1'
+          EXPO_PUBLIC_API_BASE: https://offline.invalid
+        run: |
+          node -e "const p=require('./eas.json').build['workspace-testflight']; if(p.channel!=='workspace-testflight'||p.env.EXPO_PUBLIC_WORKSPACE_SANDBOX!=='1'||p.env.EXPO_PUBLIC_API_BASE!=='https://offline.invalid')process.exit(1)"
+          npx expo export --platform ios --output-dir "$RUNNER_TEMP/ios-export"
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - run: eas build --platform ios --profile workspace-testflight --non-interactive --wait
