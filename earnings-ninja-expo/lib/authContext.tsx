@@ -133,6 +133,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // the demo never wrote there — but clear the persisted cache again in case a
   // future persist path forgets to honor the suspension flag.
   const exitDemo = () => {
+    if (process.env.EXPO_PUBLIC_WORKSPACE_SANDBOX === '1') return;
     if (!isDemoActive()) {
       setIsDemo(false);
       return;
@@ -145,6 +146,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   useEffect(() => {
+    if (process.env.EXPO_PUBLIC_WORKSPACE_SANDBOX === '1') {
+      setPersistSuspended(true);
+      enterDemoSession();
+      setIsDemo(true);
+      setUser({...DEMO_USER,walkthrough_completed:true});
+      setIsLoading(false);
+      return;
+    }
     // Screenshot-studio iframes (dev + web only, ?ssdemo=1) must NEVER
     // inherit the developer's real persisted session: skip token bootstrap
     // entirely and boot straight into the in-memory demo sandbox, so no
